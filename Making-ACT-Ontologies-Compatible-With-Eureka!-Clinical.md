@@ -780,10 +780,10 @@ ALTER TABLE ncats_visit_details MODIFY ("EK_UNIQUE_ID" NULL);
 ## Run the SQL scripts provided by ACT
 Check the scripts beforehand, but in the past they have just been INSERT statements, one file per ontology table. In SQLDeveloper, I would recommend calling SET TERMOUT OFF to keep it from logging "1 rows inserted" after every SQL statement, and then spooling the files with the @ command.
 
-## Post-process the Ontology and Add Back Constraints
+# Post-process the Ontology and Add Back Constraints
 The ACT ontology has bugs and omissions that require fixing in order for Eureka to use it. Eureka also needs the C_PATH column populated consistently, and it requires a special column, EK_UNIQUE_ID, to be populated with a globally unique string identifier for each concept. Then do the following:
 
-### Post-process ACT ontologies (Oracle)
+## Post-process ACT ontologies (Oracle)
 ```
 UPDATE NCATS_DEMOGRAPHICS SET C_PATH=SUBSTR(c_fullname, 1, instr(c_fullname, '\', -2, 1)),
   C_SYMBOL=SUBSTR(c_fullname, instr(c_fullname, '\', -2, 1) + 1, LENGTH(c_fullname) - instr(c_fullname, '\', -2, 1) - 1);
@@ -853,21 +853,21 @@ ALTER TABLE NCATS_VISIT_DETAILS MODIFY (EK_UNIQUE_ID NOT NULL ENABLE);
 
 In addition, you may need to regenerate the EK_MODIFIER_INTERP table as described in Initial Installation, depending on the changelog of the new ontology file.
 
-### Gather Statistics
+## Gather Statistics
 Gather statistics on the ontology tables as described in Initial Installation above.
 
-### Update TABLE_ACCESS
+## Update TABLE_ACCESS
 Check TABLE_ACCESS to make sure it is consistent with the new ontology content.
 
-## Mappings
+# Mappings
 We can generate Eureka mappings files for some of the data types being loaded. In Oracle SQL Developer, run the following. Then, Select All in the Query Result panel, right click on the panel, and select Export... In the dialog box, select text format, uncheck header, and make sure Left Enclosure and Right Enclosure are set to none. Save as single file.
 
-### Generate ICD9 Diagnosis Code Mappings (Oracle)
+## Generate ICD9 Diagnosis Code Mappings (Oracle)
 ```
 select c_basecode, regexp_substr(c_basecode, '[^:]+$') from ncats_icd9_diag where c_hlevel > 5;
 ```
 
-### Generate ICD9 Procedure Code Mappings (Oracle)
+## Generate ICD9 Procedure Code Mappings (Oracle)
 ```
 select c_basecode, regexp_substr(c_basecode, '[^:]+$') from ncats_icd9_proc where c_hlevel > 3; 
 ```
