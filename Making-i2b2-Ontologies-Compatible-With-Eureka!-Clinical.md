@@ -719,3 +719,120 @@ call dbms_stats.gather_table_stats(USER, 'ncats_meds');
 call dbms_stats.gather_table_stats(USER, 'ncats_visit_details');
 call dbms_stats.gather_table_stats(USER, 'ek_modifier_interp');
 ```
+
+# Updating the Ontology with a New Version
+Take i2b2 offline before performing the following steps in sequence.
+
+## Truncate the Ontology and Remove Constraints
+Prior to reloading the ontology tables using the scripts provided by ACT, you most likely will need to truncate each affected table and remove the not-null constraint on EK_UNIQUE_ID with the following commands:
+
+### Truncate table and remove not-null constraint on EK_UNIQUE_ID
+```
+TRUNCATE TABLE ncats_demographics;
+ALTER TABLE ncats_demographics MODIFY ("EK_UNIQUE_ID" NULL);
+TRUNCATE TABLE ncats_icd9_diag;
+ALTER TABLE ncats_icd9_diag MODIFY ("EK_UNIQUE_ID" NULL);
+TRUNCATE TABLE ncats_icd9_proc;
+ALTER TABLE ncats_icd9_proc MODIFY ("EK_UNIQUE_ID" NULL);
+TRUNCATE TABLE ncats_labs;
+ALTER TABLE ncats_labs MODIFY ("EK_UNIQUE_ID" NULL);
+TRUNCATE TABLE ncats_meds;
+ALTER TABLE ncats_meds MODIFY ("EK_UNIQUE_ID" NULL);
+TRUNCATE TABLE ncats_visit_details;
+ALTER TABLE ncats_visit_details MODIFY ("EK_UNIQUE_ID" NULL);
+```
+
+## Run the SQL scripts provided by ACT
+Check the scripts beforehand, but in the past they have just been INSERT statements, one file per ontology table. In SQLDeveloper, I would recommend calling SET TERMOUT OFF to keep it from logging "1 rows inserted" after every SQL statement, and then spooling the files with the @ command.
+
+## Post-process the Ontology and Add Back Constraints
+The ACT ontology has bugs and omissions that require fixing in order for Eureka to use it. Eureka also needs the C_PATH column populated consistently, and it requires a special column, EK_UNIQUE_ID, to be populated with a globally unique string identifier for each concept. Then do the following:
+
+### Post-process ACT ontologies (Oracle)
+```
+UPDATE NCATS_DEMOGRAPHICS SET C_PATH=SUBSTR(c_fullname, 1, instr(c_fullname, '\', -2, 1)),
+  C_SYMBOL=SUBSTR(c_fullname, instr(c_fullname, '\', -2, 1) + 1, LENGTH(c_fullname) - instr(c_fullname, '\', -2, 1) - 1);
+UPDATE NCATS_LABS SET C_PATH=SUBSTR(c_fullname, 1, instr(c_fullname, '\', -2, 1)),
+  C_SYMBOL=SUBSTR(c_fullname, instr(c_fullname, '\', -2, 1) + 1, LENGTH(c_fullname) - instr(c_fullname, '\', -2, 1) - 1);
+   
+UPDATE NCATS_MEDS SET C_PATH=SUBSTR(c_fullname, 1, instr(c_fullname, '\', -2, 1)),
+  C_SYMBOL=SUBSTR(c_fullname, instr(c_fullname, '\', -2, 1) + 1, LENGTH(c_fullname) - instr(c_fullname, '\', -2, 1) - 1);
+UPDATE NCATS_VISIT_DETAILS SET C_PATH=SUBSTR(c_fullname, 1, instr(c_fullname, '\', -2, 1)),
+  C_SYMBOL=SUBSTR(c_fullname, instr(c_fullname, '\', -2, 1) + 1, LENGTH(c_fullname) - instr(c_fullname, '\', -2, 1) - 1);
+  
+COMMIT;
+ 
+update ncats_meds set c_basecode=NULL where c_basecode=' ';
+COMMIT;
+update ncats_icd9_proc set c_basecode=null where c_basecode='(null)';
+COMMIT;
+ 
+UPDATE NCATS_LABS SET VALUETYPE_CD='LAB';
+COMMIT;
+ 
+-------------------------------------------------------------------------
+-- USE THE PATIENT_DIMENSION COLUMNS FOR SEX, RACE AND VITAL STATUS.
+-------------------------------------------------------------------------
+update ncats_demographics set c_facttablecolumn='patient_num', c_tablename='patient_dimension', c_columnname='sex_cd', c_columndatatype='T', c_operator='IN', c_dimcode='''M'',''F'',''NI'',''A'',''O''' where c_fullname='\ACT\Demographics\Sex\';
+update ncats_demographics set c_facttablecolumn='patient_num', c_tablename='patient_dimension', c_columnname='sex_cd', c_columndatatype='T', c_operator='=', c_dimcode='M' where c_fullname='\ACT\Demographics\Sex\Male\';
+update ncats_demographics set c_facttablecolumn='patient_num', c_tablename='patient_dimension', c_columnname='sex_cd', c_columndatatype='T', c_operator='=', c_dimcode='F' where c_fullname='\ACT\Demographics\Sex\Female\';
+update ncats_demographics set c_facttablecolumn='patient_num', c_tablename='patient_dimension', c_columnname='sex_cd', c_columndatatype='T', c_operator='=', c_dimcode='A' where c_fullname='\ACT\Demographics\Sex\Ambiguous\';
+update ncats_demographics set c_facttablecolumn='patient_num', c_tablename='patient_dimension', c_columnname='sex_cd', c_columndatatype='T', c_operator='=', c_dimcode='O' where c_fullname='\ACT\Demographics\Sex\Other\';
+update ncats_demographics set c_facttablecolumn='patient_num', c_tablename='patient_dimension', c_columnname='sex_cd', c_columndatatype='T', c_operator='=', c_dimcode='NI' where c_fullname='\ACT\Demographics\Sex\No Information\';
+ 
+update ncats_demographics set c_facttablecolumn='patient_num', c_tablename='patient_dimension', c_columnname='race_cd', c_columndatatype='T', c_operator='IN', c_dimcode='''1'',''2'',''3'',''4'',''5'',''6'',''NI''' where c_fullname='\ACT\Demographics\Race\';
+update ncats_demographics set c_facttablecolumn='patient_num', c_tablename='patient_dimension', c_columnname='race_cd', c_columndatatype='T', c_operator='=', c_dimcode='1' where c_fullname='\ACT\Demographics\Race\American Indian or Alaska Native\';
+update ncats_demographics set c_facttablecolumn='patient_num', c_tablename='patient_dimension', c_columnname='race_cd', c_columndatatype='T', c_operator='=', c_dimcode='2' where c_fullname='\ACT\Demographics\Race\Asian\';
+update ncats_demographics set c_facttablecolumn='patient_num', c_tablename='patient_dimension', c_columnname='race_cd', c_columndatatype='T', c_operator='=', c_dimcode='3' where c_fullname='\ACT\Demographics\Race\Black or African American\';
+update ncats_demographics set c_facttablecolumn='patient_num', c_tablename='patient_dimension', c_columnname='race_cd', c_columndatatype='T', c_operator='=', c_dimcode='6' where c_fullname='\ACT\Demographics\Race\Multiple race\';
+update ncats_demographics set c_facttablecolumn='patient_num', c_tablename='patient_dimension', c_columnname='race_cd', c_columndatatype='T', c_operator='=', c_dimcode='4' where c_fullname='\ACT\Demographics\Race\Native Hawaiian or Other Pacific Islander\';
+update ncats_demographics set c_facttablecolumn='patient_num', c_tablename='patient_dimension', c_columnname='race_cd', c_columndatatype='T', c_operator='=', c_dimcode='NI' where c_fullname='\ACT\Demographics\Race\No Information\';
+update ncats_demographics set c_facttablecolumn='patient_num', c_tablename='patient_dimension', c_columnname='race_cd', c_columndatatype='T', c_operator='=', c_dimcode='5' where c_fullname='\ACT\Demographics\Race\White\';
+ 
+update ncats_demographics set c_facttablecolumn='patient_num', c_tablename='patient_dimension', c_columnname='vital_status_cd', c_columndatatype='T', c_operator='=', c_dimcode='Y' where c_fullname='\ACT\Demographics\Vital Status\';
+update ncats_demographics set c_facttablecolumn='patient_num', c_tablename='patient_dimension', c_columnname='vital_status_cd', c_columndatatype='T', c_operator='=', c_dimcode='Y' where c_fullname='\ACT\Demographics\Vital Status\Known Deceased\';
+COMMIT;
+ 
+-------------------------------------------------
+-- POPULATE EK_UNIQUE_ID VALUES
+-------------------------------------------------
+UPDATE NCATS_DEMOGRAPHICS SET EK_UNIQUE_ID=NVL(C_BASECODE, C_FULLNAME);
+UPDATE NCATS_LABS SET EK_UNIQUE_ID=NVL(C_BASECODE, C_FULLNAME);
+UPDATE NCATS_MEDS SET EK_UNIQUE_ID=NVL(C_BASECODE, C_FULLNAME);
+UPDATE NCATS_VISIT_DETAILS SET EK_UNIQUE_ID=NVL(C_BASECODE, C_FULLNAME);
+UPDATE NCATS_VISIT_DETAILS SET EK_UNIQUE_ID=REPLACE(EK_UNIQUE_ID, 'DEM', 'VISIT') WHERE EK_UNIQUE_ID LIKE 'DEM|AGE%';
+UPDATE NCATS_ICD9_DIAG SET EK_UNIQUE_ID=NVL(C_BASECODE, C_FULLNAME);
+UPDATE NCATS_ICD9_PROC SET EK_UNIQUE_ID=NVL(C_BASECODE, C_FULLNAME);
+COMMIT;
+ 
+-------------------------------------------------------------------------
+-- ENABLE NOT-NULL CONSTRAINT ON EK_UNIQUE_ID.
+-------------------------------------------------------------------------
+ALTER TABLE NCATS_DEMOGRAPHICS MODIFY (EK_UNIQUE_ID NOT NULL ENABLE);
+ALTER TABLE NCATS_ICD9_DIAG MODIFY (EK_UNIQUE_ID NOT NULL ENABLE);
+ALTER TABLE NCATS_ICD9_PROC MODIFY (EK_UNIQUE_ID NOT NULL ENABLE);
+ALTER TABLE NCATS_LABS MODIFY (EK_UNIQUE_ID NOT NULL ENABLE);
+ALTER TABLE NCATS_MEDS MODIFY (EK_UNIQUE_ID NOT NULL ENABLE);
+ALTER TABLE NCATS_VISIT_DETAILS MODIFY (EK_UNIQUE_ID NOT NULL ENABLE);
+```
+
+In addition, you may need to regenerate the EK_MODIFIER_INTERP table as described in Initial Installation, depending on the changelog of the new ontology file.
+
+### Gather Statistics
+Gather statistics on the ontology tables as described in Initial Installation above.
+
+### Update TABLE_ACCESS
+Check TABLE_ACCESS to make sure it is consistent with the new ontology content.
+
+## Mappings
+We can generate Eureka mappings files for some of the data types being loaded. In Oracle SQL Developer, run the following. Then, Select All in the Query Result panel, right click on the panel, and select Export... In the dialog box, select text format, uncheck header, and make sure Left Enclosure and Right Enclosure are set to none. Save as single file.
+
+### Generate ICD9 Diagnosis Code Mappings (Oracle)
+```
+select c_basecode, regexp_substr(c_basecode, '[^:]+$') from ncats_icd9_diag where c_hlevel > 5;
+```
+
+### Generate ICD9 Procedure Code Mappings (Oracle)
+```
+select c_basecode, regexp_substr(c_basecode, '[^:]+$') from ncats_icd9_proc where c_hlevel > 3; 
+```
